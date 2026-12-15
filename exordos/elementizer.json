@@ -1,0 +1,381 @@
+{
+  "format": 1,
+  "element_name": "vikunja",
+  "element_version": "2.8.0",
+  "plan": {
+    "element_description": "Self-hosted open-source to-do and task manager with projects, kanban, gantt, calendar, teams, CalDAV and a REST API.",
+    "source_path": ".",
+    "variables": {
+      "domain": {
+        "secret": false,
+        "default": null,
+        "description": "External domain the instance is served on, if published; the realm's public address reaches the app as EXORDOS_PUBLIC_URL."
+      },
+      "VIKUNJA_DATABASE_TYPE": {
+        "secret": false,
+        "default": "postgres",
+        "description": "Database backend; the element provisions a managed PostgreSQL, so this stays 'postgres'."
+      },
+      "VIKUNJA_FILES_BASEPATH": {
+        "secret": false,
+        "default": "/var/lib/vikunja/files",
+        "description": "Directory where task attachments and uploaded files are stored (files.type=local)."
+      },
+      "VIKUNJA_SERVICE_SECRET": {
+        "secret": true,
+        "default": null,
+        "description": "Secret used to sign JWTs and sessions; without a stable value every restart invalidates all sessions."
+      },
+      "VIKUNJA_DATABASE_SSLMODE": {
+        "secret": false,
+        "default": "disable",
+        "description": "PostgreSQL sslmode (lib/pq values); raise it if the managed database requires TLS."
+      },
+      "VIKUNJA_SERVICE_TIMEZONE": {
+        "secret": false,
+        "default": "GMT",
+        "description": "Server timezone used for reminders and date calculations."
+      },
+      "VIKUNJA_SERVICE_PUBLICURL": {
+        "secret": false,
+        "default": null,
+        "description": "External URL of the instance (with scheme). Required while cors.enable is true (the default): the app exits without it. Set it to the address the realm publishes (EXORDOS_PUBLIC_URL)."
+      },
+      "VIKUNJA_SERVICE_ENABLEREGISTRATION": {
+        "secret": false,
+        "default": true,
+        "description": "Allow public user registration; close it after creating the first account if desired."
+      }
+    },
+    "dependencies": [
+      {
+        "env": {
+          "VIKUNJA_DATABASE_HOST": "host",
+          "VIKUNJA_DATABASE_USER": "user",
+          "VIKUNJA_DATABASE_DATABASE": "database",
+          "VIKUNJA_DATABASE_PASSWORD": "password"
+        },
+        "need": "PostgreSQL database",
+        "note": "Primary datastore via xorm over lib/pq (jackc/pgx also in tree); Vikunja builds its own postgres:// URL from host/user/password/database and applies its own schema migrations at startup.",
+        "class": "database",
+        "disable": [],
+        "element": "dbaas",
+        "fallback": "",
+        "provides": "postgres",
+        "required": true,
+        "satisfied_by": "catalog"
+      },
+      {
+        "env": {},
+        "need": "Redis (key/value store, rate limiting, active-user metrics)",
+        "note": "Optional; keyvalue store falls back to in-memory when disabled.",
+        "class": "cache",
+        "disable": [
+          {
+            "name": "VIKUNJA_REDIS_ENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "SMTP server (confirmations, password resets, reminders)",
+        "note": "Optional; mail queue daemon idles when disabled.",
+        "class": "email",
+        "disable": [
+          {
+            "name": "VIKUNJA_MAILER_ENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "S3-compatible object storage for attachments",
+        "note": "Optional alternative to local disk; files stay under VIKUNJA_FILES_BASEPATH.",
+        "class": "storage",
+        "disable": [
+          {
+            "name": "VIKUNJA_FILES_TYPE",
+            "when": "run",
+            "value": "local"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Sentry error reporting (backend and frontend)",
+        "note": "Frontend reporting is switched by the backend's sentry.frontendenabled served in the frontend config, so both are runtime settings.",
+        "class": "telemetry",
+        "disable": [
+          {
+            "name": "VIKUNJA_SENTRY_ENABLED",
+            "when": "run",
+            "value": "false"
+          },
+          {
+            "name": "VIKUNJA_SENTRY_FRONTENDENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Unsplash backgrounds provider",
+        "note": "Optional remote background image source.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "VIKUNJA_BACKGROUNDS_PROVIDERS_UNSPLASH_ENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Import from Todoist / Trello / Microsoft To-Do (their APIs)",
+        "note": "Optional third-party importers.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "VIKUNJA_MIGRATION_TODOIST_ENABLE",
+            "when": "run",
+            "value": "false"
+          },
+          {
+            "name": "VIKUNJA_MIGRATION_TRELLO_ENABLE",
+            "when": "run",
+            "value": "false"
+          },
+          {
+            "name": "VIKUNJA_MIGRATION_MICROSOFTTODO_ENABLE",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "LDAP authentication backend",
+        "note": "Optional external auth; local auth stays enabled.",
+        "class": "auth",
+        "disable": [
+          {
+            "name": "VIKUNJA_AUTH_LDAP_ENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "OpenID Connect identity providers",
+        "note": "Optional external auth; local auth stays enabled.",
+        "class": "auth",
+        "disable": [
+          {
+            "name": "VIKUNJA_AUTH_OPENID_ENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Let's Encrypt via built-in AutoTLS",
+        "note": "TLS is terminated by the realm's load balancer instead.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "VIKUNJA_AUTOTLS_ENABLED",
+            "when": "run",
+            "value": "false"
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Vikunja Pro license server",
+        "note": "Pro features (admin panel, audit logs) are paid; unset license keeps the OSS feature set.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "VIKUNJA_LICENSE_KEY",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      }
+    ],
+    "services": [
+      {
+        "name": "vikunja",
+        "root": false,
+        "ports": [
+          3456
+        ],
+        "command": "./vikunja web",
+        "ui_port": 3456,
+        "workdir": ".",
+        "root_reason": ""
+      }
+    ],
+    "setup": {
+      "guides": [
+        "go",
+        "node",
+        "vite"
+      ],
+      "runtime": "go1.27",
+      "state_dirs": [
+        {
+          "path": "/var/lib/vikunja/files",
+          "what": "task attachments and user-uploaded files (files.type=local)",
+          "owner": ""
+        }
+      ],
+      "static_root": "",
+      "build_runtimes": [
+        "node24.21.0"
+      ],
+      "data_disk_size": 5,
+      "system_packages": [
+        "build-essential"
+      ],
+      "install_commands": [
+        "cd frontend && pnpm install --frozen-lockfile",
+        "cd frontend && echo '{\"VERSION\": \"2.8.0\"}' > src/version.json && pnpm run build",
+        "go install github.com/magefile/mage@latest && export PATH=$PATH:$(go env GOPATH)/bin && CGO_ENABLED=1 RELEASE_VERSION=2.8.0 mage build",
+        "rm -rf /opt/exordos-node /opt/exordos-go /opt/exordos-go-path frontend/node_modules"
+      ],
+      "migrate_commands": []
+    }
+  },
+  "fingerprint": {
+    "files": {
+      ".github/workflows/agentscan.yml": "38ba7341b7fc02426c7e1ecc3bb333688f6a589dad6c31b44878b48731c99c12",
+      ".github/workflows/auto-label.yml": "d1c8dc1638caddc5b7b076a38cdec192f2bab43843e13de4925978a87841d330",
+      ".github/workflows/automerge-label.yml": "e0b463bc9cd48d66ddff9958f05b68a019573bf805a9f6c2ce5ee690c5d1cf30",
+      ".github/workflows/ci.yml": "871b1dcc319dd4df63038ec0e2e6a413fa8e33e254832e78068d3f3a7bedb931",
+      ".github/workflows/crowdin.yml": "028fa7ca723db5aaf8dcd18a1e22dd612548957bff480cf7040a105127683113",
+      ".github/workflows/dependency-diff.yml": "8d5c504685fcd9c2753b2a6ef876f9906a0e7859fe35abb9530a10bf8c6cf6b9",
+      ".github/workflows/issue-closed-comment.yml": "17dc30d9c60e33893c458b4965a0e4bac9dc180f3a6573ecd891525e4d595e15",
+      ".github/workflows/nixpkgs-update.yml": "ce316c7b3ea054c30943052bf600c74d2e8b5c3e35f5ecc311bf664084326932",
+      ".github/workflows/preview.yml": "8e5c5617acecd08e32153d07a658107b60f2ca5f436ab54d2ad790ac13c60830",
+      ".github/workflows/release.yml": "0ee563fc0db5938ad6d540bf0ff207394d100b7731ce92f1c080602ee1a212bb",
+      ".github/workflows/stale-waiting-for-reply.yml": "636400a7f648806f6dc8d556de222751660d6eac3d596ff1260b4968e008cd97",
+      ".github/workflows/test.yml": "abff4583efc1a901f0357862c27e675dbe46d55645e84644d5406ad4c52c114b",
+      "Dockerfile": "98c57c0ec504e5171bf03ee1e1019508bb28ae21c988eb9867fd06cd50dbb60b",
+      "desktop/package.json": "09d8e768245f0fbda25265a21a0c65851da390ca8580634da2f829464919b6ea",
+      "desktop/pnpm-lock.yaml": "3f4f8f1bdc1e8d7a159ddc34202a375d581710a309aeaffa1bc2eace4354dcce",
+      "frontend/.env.local.example": "2c11d10dbf3aa7c1ae52dc86ab08ccac71ca3373ab2a7e73ae481ccc89392d9e",
+      "frontend/.nvmrc": "73fb1b615e2043a933be1c0895cde4358036acc28d785692509b822aa53c761f",
+      "frontend/package.json": "e8a9c5ef644f6ebf0d0a0eee3665b7872a7aace741896dbd010c611755be3e16",
+      "frontend/pnpm-lock.yaml": "9fb1bdd40f309f58bcdb00271c02df889aa2d80bc248fe7ba1c432ee974a2e88",
+      "go.mod": "ecd74da99ac0fd40743ef7c528fef79b961ce18052557628860c8e95ac36b8ae",
+      "go.sum": "3e9d20fd8da286711a79a078155085459d929454bb1a3ee3dc97a1973b1e0ec3",
+      "veans/go.mod": "fd7bab8b8f4a26b0573a316e11702b90f628812c94a724db42a2a0863b6538cb",
+      "veans/go.sum": "5ab3f46562070cd9b1dcf0e66d090a05aba310b246fdb05ad64a416f322800d6"
+    },
+    "settings": [
+      "API_URL",
+      "APPIMAGE",
+      "BASE_URL",
+      "CI",
+      "DEV",
+      "DRONE_BRANCH",
+      "DRONE_COMMIT_AUTHOR",
+      "DRONE_PULL_REQUEST",
+      "DRONE_SOURCE_BRANCH",
+      "DRONE_TAG",
+      "DRONE_WORKSPACE",
+      "GITEA_TOKEN",
+      "LOCALAPPDATA",
+      "MAILER_API_URL",
+      "MAILPIT_URL",
+      "MODE",
+      "NETLIFY_SITE_ID",
+      "PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH",
+      "PROD",
+      "RELEASE_VERSION",
+      "TAGS",
+      "TESTS_VERBOSE",
+      "TEST_SECRET",
+      "USERPROFILE",
+      "VEANS_BINARY",
+      "VEANS_E2E_ADMIN_TOKEN",
+      "VEANS_E2E_API_URL",
+      "VEANS_E2E_SKIP_BUILD",
+      "VEANS_E2E_TESTING_TOKEN",
+      "VEANS_SERVER",
+      "VEANS_TOKEN",
+      "VIKUNJA_E2E_SKIP_BUILD",
+      "VIKUNJA_E2E_TESTING_TOKEN",
+      "VIKUNJA_OPENAPI_INPUT",
+      "VIKUNJA_SERVICE_ROOTPATH",
+      "VIKUNJA_SERVICE_TESTINGTOKEN",
+      "VIKUNJA_TESTS_USE_CONFIG",
+      "VITE_IS_ONLINE",
+      "XDG_DATA_HOME"
+    ],
+    "settings_classes": []
+  },
+  "source": {
+    "url": "https://github.com/go-vikunja/vikunja/archive/refs/tags/v2.8.0.tar.gz",
+    "ref": ""
+  }
+}

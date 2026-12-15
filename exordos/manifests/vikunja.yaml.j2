@@ -1,0 +1,268 @@
+name: vikunja
+tags:
+- user
+description: Self-hosted open-source to-do and task manager with projects, kanban, gantt, calendar, teams, CalDAV and a REST API.
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: 0.6.8
+  dbaas:
+    from_version: 2.2.4
+  ecosystem_realm:
+    from_version: 0.6.8
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  pg18:
+    element: $dbaas
+    kind: resource
+    link: $dbaas.types.postgres.versions.$pg18
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+  var_realm_ingress_ipv4:
+    element: $ecosystem_realm
+    link: $core.vs.variables.$realm_ingress_ipv4
+    kind: resource
+resources:
+  $core.compute.nodes:
+    vikunja_node:
+      name: vikunja
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $vikunja.imports.$var_default_cores:value
+      ram: $vikunja.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 12
+          image: "{{ images.vikunja }}"
+          label: root
+        - size: $core.vs.variables.$vikunja_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    vikunja_realm_ingress_ipv4:
+      name: vikunja_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    vikunja_realm_public_scheme:
+      name: vikunja_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    vikunja_realm_public_record:
+      name: vikunja_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+      tags:
+      - user
+    vikunja_data_disk_size:
+      name: vikunja_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    vikunja_realm_ingress_ipv4:
+      name: vikunja_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$vikunja_realm_ingress_ipv4:uuid
+      value: $vikunja.imports.$var_realm_ingress_ipv4:value
+    vikunja_realm_public_scheme:
+      name: vikunja_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$vikunja_realm_public_scheme:uuid
+      value: https
+    vikunja_realm_public_record:
+      name: vikunja_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$vikunja_realm_public_record:uuid
+      value: vikunja
+    vikunja_data_disk_size:
+      name: vikunja data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 5
+      variable: $core.vs.variables.$vikunja_data_disk_size:uuid
+  $core.config.configs:
+    vikunja_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/vikunja/vikunja.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$vikunja_node:uuid
+      owner: root
+      group: app
+      mode: '0640'
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_vikunja-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # External domain the instance is served on, if published; the realm's public address reaches the app as EXORDOS_PUBLIC_URL.
+          # domain: the deployer's own domain - none yet; the address the realm publishes the application at is EXORDOS_PUBLIC_URL.
+          # Database backend; the element provisions a managed PostgreSQL, so this stays 'postgres'.
+          VIKUNJA_DATABASE_TYPE=postgres
+          # Directory where task attachments and uploaded files are stored (files.type=local).
+          VIKUNJA_FILES_BASEPATH=/var/lib/vikunja/files
+          # PostgreSQL sslmode (lib/pq values); raise it if the managed database requires TLS.
+          VIKUNJA_DATABASE_SSLMODE=disable
+          # Server timezone used for reminders and date calculations.
+          VIKUNJA_SERVICE_TIMEZONE=GMT
+          # External URL of the instance (with scheme). Required while cors.enable is true (the default): the app exits without it. The app appends it to cors.origins and the websocket origin patterns itself.
+          VIKUNJA_SERVICE_PUBLICURL='{$core.vs.variables.$vikunja_realm_public_scheme:value}://{$core.dns.domains.records.$vikunja_dns:full_name}'
+          # Allow public user registration; close it after creating the first account if desired.
+          VIKUNJA_SERVICE_ENABLEREGISTRATION=true
+          # Switched off (the plan's dependencies): Redis (key/value store, rate limiting, active-user metrics).
+          VIKUNJA_REDIS_ENABLED=false
+          # Switched off (the plan's dependencies): SMTP server (confirmations, password resets, reminders).
+          VIKUNJA_MAILER_ENABLED=false
+          # Switched off (the plan's dependencies): S3-compatible object storage for attachments.
+          VIKUNJA_FILES_TYPE=local
+          # Switched off (the plan's dependencies): Sentry error reporting (backend and frontend).
+          VIKUNJA_SENTRY_ENABLED=false
+          VIKUNJA_SENTRY_FRONTENDENABLED=false
+          # Switched off (the plan's dependencies): Unsplash backgrounds provider.
+          VIKUNJA_BACKGROUNDS_PROVIDERS_UNSPLASH_ENABLED=false
+          # Switched off (the plan's dependencies): Import from Todoist / Trello / Microsoft To-Do (their APIs).
+          VIKUNJA_MIGRATION_TODOIST_ENABLE=false
+          VIKUNJA_MIGRATION_TRELLO_ENABLE=false
+          VIKUNJA_MIGRATION_MICROSOFTTODO_ENABLE=false
+          # Switched off (the plan's dependencies): LDAP authentication backend.
+          VIKUNJA_AUTH_LDAP_ENABLED=false
+          # Switched off (the plan's dependencies): OpenID Connect identity providers.
+          VIKUNJA_AUTH_OPENID_ENABLED=false
+          # Switched off (the plan's dependencies): Let's Encrypt via built-in AutoTLS.
+          VIKUNJA_AUTOTLS_ENABLED=false
+          # Switched off (the plan's dependencies): Vikunja Pro license server.
+          # VIKUNJA_LICENSE_KEY: left unset - off without it.
+          VIKUNJA_DATABASE_HOST='{$dbaas.types.postgres.instances.$vikunja_postgres:join(ipsv4)}'
+          VIKUNJA_DATABASE_USER='{$dbaas.types.postgres.instances.$vikunja_postgres.users.$vikunja_postgres_user:name}'
+          VIKUNJA_DATABASE_DATABASE='{$dbaas.types.postgres.instances.$vikunja_postgres.databases.$vikunja_postgres_db:name}'
+          VIKUNJA_DATABASE_PASSWORD='{$core.secret.passwords.$vikunja_postgres_password:value}'
+          VIKUNJA_SERVICE_SECRET='{$core.secret.passwords.$vikunja_secret_vikunja_service_secret:value}'
+          # The project's own systemd unit and Docker image set this (mitigates CVE-2026-98432 by disabling MPTCP on listen sockets).
+          GODEBUG=multipathtcp=0
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$vikunja_realm_public_scheme:value}://{$core.dns.domains.records.$vikunja_dns:full_name}'
+          "
+  $core.em.services:
+    vikunja_vikunja:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: vikunja-vikunja
+      path: /usr/local/libexec/elementizer/vikunja/run.sh . ./vikunja web
+      user: app
+      target:
+        kind: node
+        node: $core.compute.nodes.$vikunja_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $vikunja.imports.$core_lb.backend_pools:
+    vikunja_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $vikunja.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$vikunja_node:default_network:ipv4
+        port: 3456
+        weight: 1
+  $core.dns.domains.records:
+    vikunja_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: $core.vs.variables.$vikunja_realm_public_record:value
+        address: $core.vs.variables.$vikunja_realm_ingress_ipv4:value
+  $vikunja.imports.$core_lb.vhosts:
+    vikunja_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $vikunja.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$vikunja_dns:full_name
+      protocol: http
+      port: 80
+  $core.network.lb.$core_lb.vhosts.$vikunja_http.routes:
+    vikunja_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$vikunja_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$vikunja_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.secret.passwords:
+    vikunja_postgres_password:
+      name: vikunja_postgres_password
+      description: vikunja database password
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    vikunja_secret_vikunja_service_secret:
+      name: vikunja_secret_vikunja_service_secret
+      description: vikunja VIKUNJA_SERVICE_SECRET
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+  $dbaas.types.postgres.instances:
+    vikunja_postgres:
+      name: vikunja-postgres
+      nodes_number: 1
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cpu: 1
+      ram: 1024
+      disk_size: 15
+      version: $vikunja.imports.$pg18:uuid
+  $dbaas.types.postgres.instances.$vikunja_postgres.users:
+    vikunja_postgres_user:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: vikunja_postgres_user
+      password: $core.secret.passwords.$vikunja_postgres_password:value
+      instance: $dbaas.types.postgres.instances.$vikunja_postgres:uuid
+  $dbaas.types.postgres.instances.$vikunja_postgres.databases:
+    vikunja_postgres_db:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: vikunja_postgres_db
+      owner: $dbaas.types.postgres.instances.$vikunja_postgres.users.$vikunja_postgres_user:uuid
+      instance: $dbaas.types.postgres.instances.$vikunja_postgres:uuid
+exports:
+  var_vikunja_realm_ingress_ipv4:
+    link: $core.vs.variables.$vikunja_realm_ingress_ipv4
+  var_vikunja_realm_public_scheme:
+    link: $core.vs.variables.$vikunja_realm_public_scheme
+  var_vikunja_realm_public_record:
+    link: $core.vs.variables.$vikunja_realm_public_record
+  elementizer_publication_pool_vikunja_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$vikunja_ui_pool
